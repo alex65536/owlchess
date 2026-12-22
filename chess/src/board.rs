@@ -266,7 +266,9 @@ impl RawBoard {
             0
         };
         if let Some(p) = self.ep_source {
-            hash ^= zobrist::enpassant(p);
+            if self.has_enpassant_capturer(p, self.side) {
+                hash ^= zobrist::enpassant(p);
+            }
         }
         hash ^= zobrist::castling(self.castling);
         for (i, cell) in self.cells.iter().enumerate() {
@@ -284,6 +286,17 @@ impl RawBoard {
     /// equal to [`Rank::R5`] for White and [`Rank::R4`] for Black), then the function just
     /// returns the result as if the rank was valid.
     #[inline]
+    /// Returns `true` if a pawn of color `capturer` stands next to `pawn`, on the same rank,
+    /// so that it could take `pawn` en passant after a double move
+    #[inline]
+    pub fn has_enpassant_capturer(&self, pawn: Coord, capturer: Color) -> bool {
+        let theirs = Cell::from_parts(capturer, Piece::Pawn);
+        [-1, 1]
+            .into_iter()
+            .filter_map(|delta| pawn.shift(delta, 0))
+            .any(|near| self.get(near) == theirs)
+    }
+
     pub fn ep_dest(&self) -> Option<Coord> {
         let p = self.ep_source?;
         Some(Coord::from_parts(

@@ -594,7 +594,9 @@ fn do_make_pawn_double<C: generic::Color>(b: &mut Board, mv: Move, change: Bitbo
     *b.piece_mut(pawn) ^= change;
     if !inv {
         b.r.ep_source = Some(mv.dst);
-        b.hash ^= zobrist::enpassant(mv.dst);
+        if b.r.has_enpassant_capturer(mv.dst, C::COLOR.inv()) {
+            b.hash ^= zobrist::enpassant(mv.dst);
+        }
     }
 }
 
@@ -694,7 +696,9 @@ fn do_make_move<C: generic::Color>(b: &mut Board, mv: Move) -> RawUndo {
     let change = src | dst;
     let pawn = Cell::from_parts(C::COLOR, Piece::Pawn);
     if let Some(p) = b.r.ep_source {
-        b.hash ^= zobrist::enpassant(p);
+        if b.r.has_enpassant_capturer(p, C::COLOR) {
+            b.hash ^= zobrist::enpassant(p);
+        }
         b.r.ep_source = None;
     }
     match mv.kind {
@@ -1101,6 +1105,32 @@ mod tests {
         assert_eq!(
             Move::from_uci("c3c5", &b),
             Err(uci::BasicParseError::Create(CreateError::NotWellFormed))
+        );
+    }
+    #[test]
+    fn test_zobrist_enpassant() {
+        fn play(moves: &[&str]) -> Board {
+            let mut b = Board::initial();
+            for mv_str in moves {
+                let m = Move::from_uci_semilegal(mv_str, &b).unwrap();
+                b = b.make_move(m).unwrap();
+                assert_eq!(b.zobrist_hash(), b.raw().zobrist_hash());
+            }
+            b
+        }
+
+        let knight_first = play(&["g1f3", "g8f6", "d2d4"]);
+        let pawn_first = play(&["d2d4", "g8f6", "g1f3"]);
+        assert_ne!(knight_first.as_fen(), pawn_first.as_fen());
+        assert_eq!(knight_first.zobrist_hash(), pawn_first.zobrist_hash());
+
+        let open = play(&["e2e4", "a7a6", "e4e5", "d7d5"]);
+        let shut = Board::from_fen("rnbqkbnr/1pp1pppp/p7/3pP3/8/8/PPPP1PPP/RNBQKBNR w KQkq - 0 3")
+            .unwrap();
+        assert_ne!(open.zobrist_hash(), shut.zobrist_hash());
+        assert_eq!(
+            play(&["e2e4", "a7a6", "e4e5", "d7d5", "g1f3", "b8c6", "f3g1", "c6b8"]).zobrist_hash(),
+            shut.zobrist_hash()
         );
     }
 }
